@@ -1,69 +1,47 @@
 name: Deploy
 
+# every push to main: build with the household's config (pds-dash-overrides) and copy the result to the web
+# server. plain shell steps on the household's own runner (label nixos): the docker-based runner could no
+# longer copy `uses:` actions into its job container (2026-12: "path escapes from parent").
+
 on:
   push:
     branches:
       - main
       - astra/ci
 
-
 jobs:
   deploy:
     name: Deploy
-    runs-on: ubuntu-latest
+    runs-on: nixos
 
     steps:
-      - name: Checkout main repo
-        uses: actions/checkout@v4
-
-      - name: Checkout overrides repo
-        uses: actions/checkout@v4
-        with:
-          repository: scientific-witchery/pds-dash-overrides
-          token: ${{ secrets.OVERRIDES_TOKEN}}
-          path: overrides
-
-      - name: Copy config file to root
-        run: cp overrides/config.ts ./config.ts
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '20'
-
-      - name: Setup Deno
-        uses: https://github.com/denoland/setup-deno@v2
-
-      - name: Install dependencies
-        run: deno install
-
-      - name: Build project
-        run: deno task build
-
-      - name: Setup SSH
+      - name: Checkout (this repo and the config overrides)
+        env:
+          TOKEN: ${{ github.token }}
+          OVERRIDES_TOKEN: ${{ secrets.OVERRIDES_TOKEN }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          cat > ~/.ssh/config << EOF
-          Host deploy
-            HostName ${{ vars.SERVER_HOST }}
-            User ${{ vars.SERVER_USER }}
-            IdentityFile ~/.ssh/id_ed25519
-            StrictHostKeyChecking accept-new
-            BatchMode yes
-            PasswordAuthentication no
-            PubkeyAuthentication yes
-          EOF
-          chmod 600 ~/.ssh/config
-          ssh-keyscan -H ${{ vars.SERVER_HOST }} >> ~/.ssh/known_hosts
-          echo "Deploying to ${{ vars.SERVER_HOST }} as ${{ vars.SERVER_USER }} to /var/www/pds/${{ github.ref_name }}"
+          base="${GITHUB_SERVER_URL%%://*}://ci:%s@${GITHUB_SERVER_URL#*://}"
+          git init -q .
+          git fetch -q "$(printf "$base" "$TOKEN")/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git clone -q --depth 1 "$(printf "$base" "$OVERRIDES_TOKEN")/scientific-witchery/pds-dash-overrides.git" overrides
+          cp overrides/config.ts ./config.ts
 
-      - name: Debug SSH Connection
-        run: ssh -v deploy echo "SSH Connection Successful"
+      - name: Build
+        run: nix shell nixpkgs#deno -c sh -c 'deno install && deno task build'
 
-      - name: Create folder if not exists
-        run: ssh deploy "mkdir -p /var/www/pds/${{ github.ref_name }}"
-
-      - name: Deploy via SCP
-        run: scp -r ./dist/* deploy:/var/www/pds/${{ github.ref_name }}
+      - name: Deploy
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_HOST: ${{ vars.SERVER_HOST }}
+          SERVER_USER: ${{ vars.SERVER_USER }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          umask 077
+          tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$tmp/key"
+          opts="-i $tmp/key -o UserKnownHostsFile=$tmp/known_hosts -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          echo "Deploying to /var/www/pds/$BRANCH"
+          ssh $opts "$SERVER_USER@$SERVER_HOST" "mkdir -p /var/www/pds/$BRANCH"
+          scp $opts -r ./dist/* "$SERVER_USER@$SERVER_HOST:/var/www/pds/$BRANCH"
