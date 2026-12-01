@@ -42,6 +42,8 @@ jobs:
           tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$tmp/key"
           opts="-i $tmp/key -o UserKnownHostsFile=$tmp/known_hosts -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          # the repository variables carry a trailing newline
+          host=$(printf '%s' "$SERVER_HOST" | tr -d '[:space:]'); user=$(printf '%s' "$SERVER_USER" | tr -d '[:space:]')
           echo "Deploying to /var/www/pds/$BRANCH"
-          ssh $opts "$SERVER_USER@$SERVER_HOST" "mkdir -p /var/www/pds/$BRANCH"
-          scp $opts -r ./dist/* "$SERVER_USER@$SERVER_HOST:/var/www/pds/$BRANCH"
+          ssh $opts "$user@$host" "mkdir -p /var/www/pds/$BRANCH"
+          scp $opts -r ./dist/* "$user@$host:/var/www/pds/$BRANCH"
