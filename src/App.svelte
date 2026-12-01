@@ -61,6 +61,9 @@
       <div id="Account">
         <h1 onclick={carameldansenfusion} id="Header">ATProto PDS</h1>
         <p>Home to {accountsData.length} accounts</p>
+        {#if Config.ACCOUNT_URL}
+          <a id="signIn" href={Config.ACCOUNT_URL}>{Config.ACCOUNT_LABEL || "Sign in"}</a>
+        {/if}
         <div id="accountsList">
           {#each accountsData as accountObject}
             <AccountComponent account={accountObject} />

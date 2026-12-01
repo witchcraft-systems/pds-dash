@@ -123,11 +123,24 @@ const rpc = new XRPC({
   }),
 });
 
+// every active account of the PDS: follows the cursor, so it does not depend on the server's page size
+// (the reference PDS hands out 500 per page, others 50), and leaves out deactivated / taken-down repos.
 const getDidsFromPDS = async (): Promise<At.Did[]> => {
-  const { data } = await rpc.get("com.atproto.sync.listRepos", {
-    params: {},
-  });
-  return data.repos.map((repo: any) => repo.did) as At.Did[];
+  const dids: At.Did[] = [];
+  let cursor: string | undefined = undefined;
+  do {
+    const page: { data: { repos: any[]; cursor?: string } } = await rpc.get(
+      "com.atproto.sync.listRepos",
+      { params: { limit: 1000, cursor } },
+    );
+    dids.push(
+      ...page.data.repos
+        .filter((repo: any) => repo.active !== false)
+        .map((repo: any) => repo.did as At.Did),
+    );
+    cursor = page.data.cursor;
+  } while (cursor);
+  return dids;
 };
 const getAccountMetadata = async (
   did: `did:${string}:${string}`,

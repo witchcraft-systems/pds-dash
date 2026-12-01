@@ -37,6 +37,19 @@ export class Config {
     "<a href='https://git.witchcraft.systems/scientific-witchery/pds-dash' target='_blank'>Source</a> (<a href='https://github.com/witchcraft-systems/pds-dash/' target='_blank'>github mirror</a>)";
 
   /**
+   * Where people of this PDS sign in to manage their account (the PDS's own account pages, if it has any).
+   * Shown as a button under the header; empty = no button.
+   * @default ""
+   */
+  static readonly ACCOUNT_URL: string = "";
+
+  /**
+   * Text of that button.
+   * @default "Sign in"
+   */
+  static readonly ACCOUNT_LABEL: string = "Sign in";
+
+  /**
    * Whether to show the posts with timestamps that are in the future.
    * @default false
    */

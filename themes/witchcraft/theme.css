@@ -309,6 +309,22 @@ a:hover {
   margin-bottom: 20px;
 }
 
+/* sign-in button under the header (Config.ACCOUNT_URL) */
+#signIn {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 15px auto;
+  padding: 6px 18px;
+  border: 1px solid var(--border-color);
+  background-color: var(--header-background-color);
+  color: var(--text-color);
+  text-decoration: none;
+}
+#signIn:hover {
+  background-color: var(--border-color);
+  color: var(--background-color);
+}
+
 /* mobile style */
 @media screen and (max-width: 600px) {
   #Content {
