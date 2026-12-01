@@ -21,10 +21,7 @@ export class Config {
   static readonly FRONTEND_URL: string = "https://deer.social";
 
   /**
-   * Maximum number of posts to fetch from the PDS per request
-   * Should be around 20 for about 10 users on the pds
-   * The more users you have, the lower the number should be
-   * since sorting is slow and is done on the frontend
+   * How many posts are fetched from one account per request, and shown per step of scrolling.
    * @default 20
    */
   static readonly MAX_POSTS: number = 20;

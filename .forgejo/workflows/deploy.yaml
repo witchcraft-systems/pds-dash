@@ -28,8 +28,8 @@ jobs:
           git clone -q --depth 1 "$(printf "$base" "$OVERRIDES_TOKEN")/scientific-witchery/pds-dash-overrides.git" overrides
           cp overrides/config.ts ./config.ts
 
-      - name: Build
-        run: nix shell nixpkgs#deno -c sh -c 'deno install && deno task build'
+      - name: Test and build
+        run: nix shell nixpkgs#deno -c sh -c 'deno install && deno task test && deno task build'
 
       - name: Deploy
         env:

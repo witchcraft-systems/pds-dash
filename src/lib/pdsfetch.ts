@@ -1,45 +1,43 @@
-import { simpleFetchHandler, XRPC } from "@atcute/client";
+// The page's data, all of it from the PDS itself: the post feed (feed.ts decides what to read and when),
+// and the live changes (firehose.ts).
 import "@atcute/bluesky/lexicons";
-import type {
-  AppBskyActorDefs,
-  AppBskyActorProfile,
-  AppBskyFeedPost,
-  At,
-  ComAtprotoRepoListRecords,
-} from "@atcute/client/lexicons";
-import {
-  CompositeDidDocumentResolver,
-  PlcDidDocumentResolver,
-  WebDidDocumentResolver,
-} from "@atcute/identity-resolver";
+import type { AppBskyFeedPost } from "@atcute/client/lexicons";
 import { Config } from "../../config";
-import { Mutex } from "mutex-ts"
-// import { ComAtprotoRepoListRecords.Record } from "@atcute/client/lexicons";
-// import { AppBskyFeedPost } from "@atcute/client/lexicons";
-// import { AppBskyActorDefs } from "@atcute/client/lexicons";
-
-interface AccountMetadata {
-  did: At.Did;
-  displayName: string;
-  handle: string;
-  avatarCid: string | null;
-  currentCursor?: string;
-}
-
-let accountsMetadata: AccountMetadata[] = [];
+import {
+  type Account,
+  accountFor,
+  ensureHandle,
+  ensureProfile,
+  handleChanged,
+  isKnownAccount,
+  loadAccounts,
+  profileChanged,
+} from "./accounts.svelte";
+import { type FeedItem, MergedFeed } from "./feed";
+import { followRepoEvents } from "./firehose";
+import { getPost, listPosts, type PdsRecord, rkeyOf } from "./pds";
+import { tidToMs } from "./tid";
 
 interface atUriObject {
   repo: string;
   collection: string;
   rkey: string;
 }
+
+const processAtUri = (aturi: string): atUriObject => {
+  const parts = aturi.split("/");
+  return {
+    repo: parts[2],
+    collection: parts[3],
+    rkey: parts[4],
+  };
+};
+
 class Post {
-  authorDid: string;
-  authorAvatarCid: string | null;
+  /** the author's account: its name, handle and avatar fill in when they have been fetched */
+  author: Account;
   postCid: string;
   recordName: string;
-  authorHandle: string;
-  displayName: string;
   text: string;
   timestamp: number;
   timenotstamp: string;
@@ -49,20 +47,30 @@ class Post {
   videosLinkCid: string | null;
   gifLink: string | null;
 
-  constructor(
-    record: ComAtprotoRepoListRecords.Record,
-    account: AccountMetadata,
-  ) {
+  get key(): string {
+    return `${this.author.did}/${this.recordName}`;
+  }
+  get authorDid(): string {
+    return this.author.did;
+  }
+  get authorAvatarCid(): string | null {
+    return this.author.avatarCid;
+  }
+  get authorHandle(): string {
+    return this.author.handle;
+  }
+  get displayName(): string {
+    return this.author.displayName;
+  }
+
+  constructor(record: PdsRecord, author: Account) {
     this.postCid = record.cid;
-    this.recordName = processAtUri(record.uri).rkey;
-    this.authorDid = account.did;
-    this.authorAvatarCid = account.avatarCid;
-    this.authorHandle = account.handle;
-    this.displayName = account.displayName;
+    this.recordName = rkeyOf(record.uri);
+    this.author = author;
     const post = record.value as AppBskyFeedPost.Record;
     this.timenotstamp = post.createdAt;
     this.text = post.text;
-    this.timestamp = Date.parse(post.createdAt);
+    this.timestamp = postTime(record);
     if (post.reply) {
       this.replyingUri = processAtUri(post.reply.parent.uri);
     } else {
@@ -108,265 +116,113 @@ class Post {
   }
 }
 
-const processAtUri = (aturi: string): atUriObject => {
-  const parts = aturi.split("/");
-  return {
-    repo: parts[2],
-    collection: parts[3],
-    rkey: parts[4],
-  };
-};
-
-const rpc = new XRPC({
-  handler: simpleFetchHandler({
-    service: Config.PDS_URL,
-  }),
-});
-
-// every active account of the PDS: follows the cursor, so it does not depend on the server's page size
-// (the reference PDS hands out 500 per page, others 50), and leaves out deactivated / taken-down repos.
-const getDidsFromPDS = async (): Promise<At.Did[]> => {
-  const dids: At.Did[] = [];
-  let cursor: string | undefined = undefined;
-  do {
-    const page: { data: { repos: any[]; cursor?: string } } = await rpc.get(
-      "com.atproto.sync.listRepos",
-      { params: { limit: 1000, cursor } },
-    );
-    dids.push(
-      ...page.data.repos
-        .filter((repo: any) => repo.active !== false)
-        .map((repo: any) => repo.did as At.Did),
-    );
-    cursor = page.data.cursor;
-  } while (cursor);
-  return dids;
-};
-const getAccountMetadata = async (
-  did: `did:${string}:${string}`,
-) => {
-  const account: AccountMetadata = {
-    did: did,
-    handle: "", // Guaranteed to be filled out later
-    displayName: "",
-    avatarCid: null,
-  };
-
-  try {
-    const { data } = await rpc.get("com.atproto.repo.getRecord", {
-      params: {
-        repo: did,
-        collection: "app.bsky.actor.profile",
-        rkey: "self",
-      },
-    });
-    const value = data.value as AppBskyActorProfile.Record;
-    account.displayName = value.displayName || "";
-    if (value.avatar) {
-      account.avatarCid = value.avatar.ref["$link"];
-    }
-  } catch (e) {
-    console.warn(`Error fetching profile for ${did}:`, e);
-  }
-
-  try {
-    account.handle = await blueskyHandleFromDid(did);
-  } catch (e) {
-    console.error(`Error fetching handle for ${did}:`, e);
-    return null;
-  }
-
-  return account;
-};
-
-const getAllMetadataFromPds = async (): Promise<AccountMetadata[]> => {
-  const dids = await getDidsFromPDS();
-  const metadata = await Promise.all(
-    dids.map(async (repo: `did:${string}:${string}`) => {
-      return await getAccountMetadata(repo);
-    }),
-  );
-  return metadata.filter((account) => account !== null) as AccountMetadata[];
-};
-
-const identityResolve = async (did: At.Did) => {
-  const resolver = new CompositeDidDocumentResolver({
-    methods: {
-      plc: new PlcDidDocumentResolver(),
-      web: new WebDidDocumentResolver(),
-    },
-  });
-
-  if (did.startsWith("did:plc:") || did.startsWith("did:web:")) {
-    const doc = await resolver.resolve(
-      did as `did:plc:${string}` | `did:web:${string}`,
-    );
-    return doc;
-  } else {
-    throw new Error(`Unsupported DID type: ${did}`);
-  }
-};
-
-const blueskyHandleFromDid = async (did: At.Did) => {
-  const doc = await identityResolve(did);
-  if (doc.alsoKnownAs) {
-    const handleAtUri = doc.alsoKnownAs.find((url) => url.startsWith("at://"));
-    const handle = handleAtUri?.split("/")[2];
-    if (!handle) {
-      return "Handle not found";
-    } else {
-      return handle;
-    }
-  } else {
-    return "Handle not found";
-  }
-};
-
-interface PostsAcc {
-  posts: ComAtprotoRepoListRecords.Record[];
-  account: AccountMetadata;
+/** The post's own timestamp; its record key's time if it carries none that can be read. */
+function postTime(record: PdsRecord): number {
+  const created = Date.parse((record.value as { createdAt?: string })?.createdAt ?? "");
+  return Number.isFinite(created) ? created : tidToMs(rkeyOf(record.uri)) ?? 0;
 }
-const getCutoffDate = (postAccounts: PostsAcc[]) => {
-  const now = Date.now();
-  let cutoffDate: Date | null = null;
-  postAccounts.forEach((postAcc) => {
-    const latestPost = new Date(
-      (postAcc.posts[postAcc.posts.length - 1].value as AppBskyFeedPost.Record)
-        .createdAt,
-    );
-    if (!cutoffDate) {
-      cutoffDate = latestPost;
-    } else {
-      if (latestPost > cutoffDate) {
-        cutoffDate = latestPost;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One page of an account's posts for the feed. A request that fails for a passing reason is tried again. */
+async function fetchPage(did: string, cursor: string | undefined) {
+  for (let attempt = 0;; attempt++) {
+    try {
+      const page = await listPosts(did, cursor, Config.MAX_POSTS);
+      const items: FeedItem<PdsRecord>[] = page.records.map((record) => ({
+        did,
+        rkey: rkeyOf(record.uri),
+        ts: postTime(record),
+        record,
+      }));
+      return { items, cursor: page.cursor };
+    } catch (error) {
+      if (attempt >= 2) throw error;
+      await sleep(400 * (attempt + 1));
+    }
+  }
+}
+
+let feed: Promise<MergedFeed<PdsRecord>> | null = null;
+
+function theFeed(): Promise<MergedFeed<PdsRecord>> {
+  feed ??= loadAccounts().then(
+    (accounts) =>
+      new MergedFeed<PdsRecord>(
+        // a revision that is not a timestamp bounds nothing: that repository is read first
+        accounts.map((account) => ({ did: account.did, revMs: tidToMs(account.rev) ?? Infinity })),
+        fetchPage,
+        { showFuture: Config.SHOW_FUTURE_POSTS },
+      ),
+    (error) => {
+      feed = null;
+      throw error;
+    },
+  );
+  return feed;
+}
+
+function toPost(record: PdsRecord, did: string): Post {
+  const author = accountFor(did);
+  void ensureProfile(author);
+  void ensureHandle(author);
+  return new Post(record, author);
+}
+
+/** The next posts of the feed, newest first. An empty answer means the feed has been read to its end. */
+const getNextPosts = async (): Promise<Post[]> => {
+  const merged = await theFeed();
+  const items = await merged.next(Config.MAX_POSTS);
+  return items.map((item) => toPost(item.record, item.did));
+};
+
+interface LiveHandlers {
+  /** a post was written (or rewritten) just now */
+  post(post: Post): void;
+  /** a post was deleted; `key` is Post.key */
+  postDeleted(key: string): void;
+  /** an account appeared on the PDS, or came back */
+  accountAdded(account: Account): void;
+  /** an account was deactivated, deleted or taken down */
+  accountRemoved(did: string): void;
+}
+
+/** Follows what happens on the PDS from now on. Returns a function that stops it. */
+const followLive = (handlers: LiveHandlers): () => void =>
+  followRepoEvents(Config.PDS_URL, (event) => {
+    if (event.kind === "identity") {
+      handleChanged(event.did);
+      return;
+    }
+    if (event.kind === "account") {
+      if (!event.active) handlers.accountRemoved(event.did);
+      else if (!isKnownAccount(event.did)) handlers.accountAdded(accountFor(event.did));
+      return;
+    }
+    if (!isKnownAccount(event.did)) handlers.accountAdded(accountFor(event.did));
+    for (const op of event.ops) {
+      if (op.collection === "app.bsky.actor.profile" && op.rkey === "self") {
+        profileChanged(event.did);
+      } else if (op.collection === "app.bsky.feed.post") {
+        if (op.action === "delete") {
+          handlers.postDeleted(`${event.did}/${op.rkey}`);
+        } else {
+          void livePost(event.did, op.rkey, handlers);
+        }
       }
     }
   });
-  if (cutoffDate) {
-    return cutoffDate;
-  } else {
-    return new Date(now);
-  }
-};
 
-const filterPostsByDate = (posts: PostsAcc[], cutoffDate: Date) => {
-  // filter posts for each account that are older than the cutoff date and save the cursor of the last post included
-  const filteredPosts: PostsAcc[] = posts.map((postAcc) => {
-    const filtered = postAcc.posts.filter((post) => {
-      const postDate = new Date(
-        (post.value as AppBskyFeedPost.Record).createdAt,
-      );
-      return postDate >= cutoffDate;
-    });
-    if (filtered.length > 0) {
-      postAcc.account.currentCursor = processAtUri(filtered[filtered.length - 1].uri).rkey;
-    }
-    return {
-      posts: filtered,
-      account: postAcc.account,
-    };
-  });
-  return filteredPosts;
-};
-
-const postsMutex = new Mutex();
-// nightmare function. However it works so I am not touching it
-const getNextPosts = async () => {
-  const release = await postsMutex.obtain();
-  if (!accountsMetadata.length) {
-    accountsMetadata = await getAllMetadataFromPds();
-  }
-
-  const postsAcc: PostsAcc[] = await Promise.all(
-    accountsMetadata.map(async (account) => {
-      const posts = await fetchPostsForUser(
-        account.did,
-        account.currentCursor || null,
-      );
-      if (posts) {
-        return {
-          posts: posts,
-          account: account,
-        };
-      } else {
-        return {
-          posts: [],
-          account: account,
-        };
-      }
-    }),
-  );
-  const recordsFiltered = postsAcc.filter((postAcc) =>
-    postAcc.posts.length > 0
-  );
-  const cutoffDate = getCutoffDate(recordsFiltered);
-  const recordsCutoff = filterPostsByDate(recordsFiltered, cutoffDate);
-  // update the accountMetadata with the new cursor
-  accountsMetadata = accountsMetadata.map((account) => {
-    const postAcc = recordsCutoff.find(
-      (postAcc) => postAcc.account.did == account.did,
-    );
-    if (postAcc) {
-      account.currentCursor = postAcc.account.currentCursor;
-    }
-    return account;
-  }
-  );
-  // throw the records in a big single array
-  let records = recordsCutoff.flatMap((postAcc) => postAcc.posts);
-  // sort the records by timestamp
-  records = records.sort((a, b) => {
-    const aDate = new Date(
-      (a.value as AppBskyFeedPost.Record).createdAt,
-    ).getTime();
-    const bDate = new Date(
-      (b.value as AppBskyFeedPost.Record).createdAt,
-    ).getTime();
-    return bDate - aDate;
-  });
-  // filter out posts that are in the future
-  if (!Config.SHOW_FUTURE_POSTS) {
-    const now = Date.now();
-    records = records.filter((post) => {
-      const postDate = new Date(
-        (post.value as AppBskyFeedPost.Record).createdAt,
-      ).getTime();
-      return postDate <= now;
-    });
-  }
-
-  const newPosts = records.map((record) => {
-    const account = accountsMetadata.find(
-      (account) => account.did == processAtUri(record.uri).repo,
-    );
-    if (!account) {
-      throw new Error(
-        `Account with DID ${processAtUri(record.uri).repo} not found`,
-      );
-    }
-    return new Post(record, account);
-  });
-  // release the mutex
-  release();
-  return newPosts;
-};
-
-const fetchPostsForUser = async (did: At.Did, cursor: string | null) => {
+async function livePost(did: string, rkey: string, handlers: LiveHandlers): Promise<void> {
   try {
-    const { data } = await rpc.get("com.atproto.repo.listRecords", {
-      params: {
-        repo: did as At.Identifier,
-        collection: "app.bsky.feed.post",
-        limit: Config.MAX_POSTS,
-        cursor: cursor || undefined,
-      },
-    });
-    return data.records as ComAtprotoRepoListRecords.Record[];
-  } catch (e) {
-    console.error(`Error fetching posts for ${did}:`, e);
-    return null;
+    const record = await getPost(did, rkey);
+    if (!record) return;
+    if (!Config.SHOW_FUTURE_POSTS && postTime(record) > Date.now()) return;
+    (await theFeed()).markSeen(did, rkey);
+    handlers.post(toPost(record, did));
+  } catch (error) {
+    console.warn(`live post ${did}/${rkey}:`, error);
   }
-};
+}
 
-export { getAllMetadataFromPds, getNextPosts, Post };
-export type { AccountMetadata };
+export { followLive, getNextPosts, Post };
