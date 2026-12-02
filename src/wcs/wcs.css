@@ -149,21 +149,20 @@
 .evt[data-tone="sec"] { --tone: var(--wcs-sec); }
 .evt[data-tone="pip"] { --tone: var(--wcs-pip); }
 .evt[data-tone="ter"] { --tone: var(--wcs-ter); }
-.evt.small { padding: 9px 96px 9px 18px; align-items: center; background: var(--wcs-void); }
+.evt.small { padding: 9px 12px 9px 18px; align-items: center; background: var(--wcs-void); }
 .evt-av-link { display: block; text-decoration: none; }
 .evt-av { width: 34px; height: 34px; object-fit: cover; background: var(--wcs-void-3); }
 .evt-av.letter { font-size: 20px; }
 .evt.small .evt-av { width: 26px; height: 26px; font-size: 15px; }
 .evt.small { grid-template-columns: 26px minmax(0, 1fr); }
 .evt-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.evt-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.evt-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .evt-who { font-size: 13.5px; font-weight: 700; color: var(--wcs-text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex: none; }
 .evt-who:hover { color: var(--wcs-pri); }
 .evt-verb { font-size: 13px; color: var(--wcs-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-/* which app it happened in: a tab in the card's bottom corner */
-.evt { position: relative; padding-right: 96px; }
+/* which app it happened in: a chip at the end of the header line (centred with it) */
 .evt-app {
-  position: absolute; right: 0; bottom: 0; padding: 2px 9px 3px; background: var(--tone); color: var(--wcs-ink);
+  flex: none; align-self: center; padding: 2px 9px 3px; background: var(--tone); color: var(--wcs-ink);
   font-size: 11px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.4;
 }
 .evt-when { font-size: 12px; font-weight: 700; color: var(--wcs-pip); text-decoration: none; white-space: nowrap; flex: none; }

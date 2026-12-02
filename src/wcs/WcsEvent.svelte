@@ -34,6 +34,7 @@
       <a class="evt-who" href="{Config.FRONTEND_URL}/profile/{ev.did}">{name || "…"}</a>
       <span class="evt-verb">{verbOf(card, count)}</span>
       <a class="evt-when" href={card.href} target="_blank" rel="noopener">{when}</a>
+      <span class="evt-app">{card.app}</span>
     </div>
     {#if !card.small}
       <a class="evt-main" href={card.href} target="_blank" rel="noopener">
@@ -52,5 +53,4 @@
       </a>
     {/if}
   </div>
-  <span class="evt-app">{card.app}</span>
 </article>
