@@ -4,11 +4,12 @@
   import WcsPost from "./WcsPost.svelte";
   import WcsAccount from "./WcsAccount.svelte";
   import WcsEvent from "./WcsEvent.svelte";
-  import { loadRecent } from "./activity/events";
+  import { activityFeed } from "./activity/history";
+  import { eventTime } from "./activity/events";
   import { cardsFor, isKnown } from "./activity/cards";
   import InfiniteLoading from "svelte-infinite-loading";
-  import { followLive, getNextPosts, Post } from "../lib/pdsfetch";
-  import { type Account, loadAccounts } from "../lib/accounts.svelte";
+  import { followLive, Post } from "../lib/pdsfetch";
+  import { type Account, accountFor, loadAccounts } from "../lib/accounts.svelte";
   import { Config } from "../../config";
   import { hostOf } from "./util";
   import { onMount } from "svelte";
@@ -30,52 +31,54 @@
     },
   );
 
-  // always newest first, whatever order the posts arrive in
-  let posts: Post[] = $state([]);
-  const addPosts = (incoming: Post[]) => {
-    const byKey = new Map(posts.map((post) => [post.key, post]));
-    for (const post of incoming) byKey.set(post.key, post);
-    posts = [...byKey.values()].sort(
-      (a, b) => b.timestamp - a.timestamp || (a.key < b.key ? -1 : 1),
-    );
-  };
-
-  // activity that is not a post (plays, repos, chats, …: activity/cards), mixed into the feed by time.
-  // the last day, from repo diffs of the most recently active accounts; then live from the event stream.
-  const keepEvent = (c: string) => isKnown(c) && c !== "app.bsky.feed.post";
+  // the feed: posts and everything else people do (plays, repos, chats, writing, …: activity/cards), one
+  // timeline, newest first, as far back as the reader scrolls. it is read like the post feed of the other
+  // themes (lib/feed.ts): complete and in order (activity/history).
   let events: any[] = $state([]);
+  const keyOf = (e: any) => e.did + "/" + e.collection + "/" + e.rkey;
   const addEvents = (incoming: any[]) => {
-    const seen = new Set(events.map((e) => e.did + "/" + e.collection + "/" + e.rkey));
-    const fresh = incoming.filter((e) => !seen.has(e.did + "/" + e.collection + "/" + e.rkey));
+    const seen = new Set(events.map(keyOf));
+    const fresh = incoming.filter((e) => !seen.has(keyOf(e)));
     if (fresh.length) events = [...events, ...fresh].sort((a, b) => b.time - a.time);
   };
-  loadRecent(Config.PDS_URL, { hours: 24, accounts: 16, keep: keepEvent, onProgress: (list: any[]) => addEvents(list) })
-    .then(addEvents, (error: unknown) => console.warn("activity:", error));
+  const feed = activityFeed(Config.PDS_URL, { keep: isKnown } as any);
+  feed.catch((error: unknown) => console.error("feed:", error));
+
+  const ctx = { pds: Config.PDS_URL, frontend: Config.FRONTEND_URL };
+  const posts = new Map<string, Post>();
+  const postOf = (e: any) => {
+    const k = keyOf(e);
+    let p = posts.get(k);
+    if (!p) {
+      p = new Post({ uri: `at://${e.did}/${e.collection}/${e.rkey}`, cid: e.cid, value: e.record }, accountFor(e.did));
+      posts.set(k, p);
+    }
+    return p;
+  };
+  const items = $derived(
+    cardsFor(events, ctx).map((c: any) =>
+      c.ev.collection === "app.bsky.feed.post"
+        ? { kind: "post" as const, key: keyOf(c.ev), p: postOf(c.ev) }
+        : { kind: "event" as const, key: keyOf(c.ev), c }
+    ),
+  );
+
+  // a record written just now: fetched and put in its place
   async function liveRecord(did: string, collection: string, rkey: string) {
-    if (!keepEvent(collection)) return;
+    if (!isKnown(collection)) return;
     try {
+      (await feed).markSeen(did, collection, rkey);
       const u = new URL(Config.PDS_URL + "/xrpc/com.atproto.repo.getRecord");
       u.search = new URLSearchParams({ repo: did, collection, rkey }).toString();
       const res = await fetch(u);
       if (!res.ok) return;
       const { value, cid } = await res.json();
-      const { eventTime } = await import("./activity/events");
+      if (!Config.SHOW_FUTURE_POSTS && eventTime(value, rkey) > Date.now() + 15 * 60e3) return;
       addEvents([{ did, collection, rkey, cid, record: value, time: eventTime(value, rkey) }]);
     } catch (error) {
-      console.warn("live activity:", error);
+      console.warn("live:", error);
     }
   }
-
-  // the feed: posts, and activity cards no older than the oldest post loaded (so scrolling stays in order)
-  const ctx = { pds: Config.PDS_URL, frontend: Config.FRONTEND_URL };
-  const items = $derived.by(() => {
-    const floor = posts.length ? posts[posts.length - 1].timestamp : -Infinity;
-    const cards = cardsFor(events.filter((e) => e.time >= floor), ctx, Infinity, posts.length).map((c: any) => ({
-      kind: "event" as const, key: "e:" + c.ev.did + "/" + c.ev.collection + "/" + c.ev.rkey, time: c.ev.time, c,
-    }));
-    const ps = posts.map((p) => ({ kind: "post" as const, key: "p:" + p.key, time: p.timestamp, p }));
-    return [...ps, ...cards].sort((a, b) => b.time - a.time);
-  });
 
   // palette I (default) or F, kept in localStorage like on every other surface
   let theme = $state(document.documentElement.getAttribute("data-wcs-theme") === "f" ? "f" : "i");
@@ -98,45 +101,48 @@
     }
   }
 
-  onMount(() => {
-    getNextPosts().then(addPosts, (error) => console.error("posts:", error));
-    return followLive({
-      post: (post) => addPosts([post]),
+  onMount(() =>
+    followLive({
+      post: (post) => void liveRecord(post.authorDid, "app.bsky.feed.post", post.recordName),
       postDeleted: (key) => {
-        posts = posts.filter((post) => post.key !== key);
+        const [did, rkey] = key.split("/");
+        events = events.filter((e) => !(e.did === did && e.collection === "app.bsky.feed.post" && e.rkey === rkey));
       },
       accountAdded: (account) => {
         if (accountsLoaded && !accounts.includes(account)) accounts = [...accounts, account];
       },
       accountRemoved: (did) => {
         accounts = accounts.filter((account) => account.did !== did);
-        posts = posts.filter((post) => post.authorDid !== did);
         events = events.filter((e) => e.did !== did);
       },
       recordCreated: (did, collection, rkey) => void liveRecord(did, collection, rkey),
-    });
-  });
+    })
+  );
 
-  const onInfinite = ({
+  // the next stretch back in time: about MAX_POSTS cards' worth (likes in a row group into one card)
+  const onInfinite = async ({
     detail: { loaded, complete, error },
   }: {
     detail: { loaded: () => void; complete: () => void; error: () => void };
   }) => {
-    getNextPosts().then(
-      (newPosts) => {
-        if (newPosts.length > 0) {
-          addPosts(newPosts);
-          loaded();
-        } else {
-          complete();
-        }
-      },
-      (reason) => {
-        // nothing is skipped: the same posts are asked for again on the next try
-        console.error("posts:", reason);
-        error();
-      },
-    );
+    try {
+      const f = await feed;
+      const target = items.length + Config.MAX_POSTS;
+      let got = 0;
+      while (!f.exhausted && cardsFor(events, ctx).length < target) {
+        const page = await f.next(40);
+        if (!page.length) break;
+        got += page.length;
+        addEvents(page);
+      }
+      if (f.exhausted) complete();
+      else if (got) loaded();
+      else complete();
+    } catch (reason) {
+      // nothing is skipped: the same records are asked for again on the next try
+      console.error("feed:", reason);
+      error();
+    }
   };
 </script>
 

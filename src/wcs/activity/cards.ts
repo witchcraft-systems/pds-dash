@@ -118,36 +118,26 @@ export function describe(ev, ctx) {
   }
 }
 
-const GROUP_MS = 45 * 60e3;
+const GROUP_MS = 60 * 60e3;
 /**
- * cards for a newest-first list of events: small ones (likes, reposts, follows, ...) by the same account
- * in the same collection, close in time, become one card with a count ("liked 9 posts").
- * returns [{ ev, card, count }]. small cards are kept to about a third of what is shown.
+ * cards for a newest-first list of events. small ones (likes, reposts, follows, ...) that are next to each
+ * other in the timeline, by the same account in the same collection, become one card with a count
+ * ("liked 9 posts"); nothing is moved out of its place in time and nothing is left out.
+ * returns [{ ev, card, count }]
  */
-export function cardsFor(events, ctx, limit = Infinity, othersShown = 0) {
+export function cardsFor(events, ctx, limit = Infinity) {
   const out = [];
-  const groups = new Map(); // did|collection -> the open group of small cards
-  // othersShown: big things shown alongside that are not events (pds-dash's posts), for the small-card share
-  let big = othersShown, small = 0;
   for (const ev of events) {
     const card = describe(ev, ctx);
     if (!card) continue;
-    if (card.small) {
-      const key = ev.did + "|" + ev.collection;
-      const g = groups.get(key);
-      if (g && g.oldest - ev.time < GROUP_MS) { g.count++; g.oldest = ev.time; continue; }
-      // small cards never take more than about a third of the strip
-      if (small >= Math.ceil(big / 2) + 1) continue;
-      if (out.length >= limit) break;
-      const entry = { ev, card, count: 1, oldest: ev.time };
-      groups.set(key, entry);
-      out.push(entry);
-      small++;
-    } else {
-      if (out.length >= limit) break;
-      out.push({ ev, card, count: 1, oldest: ev.time });
-      big++;
+    const last = out[out.length - 1];
+    if (card.small && last && last.card.small && last.ev.did === ev.did && last.ev.collection === ev.collection && last.oldest - ev.time < GROUP_MS) {
+      last.count++;
+      last.oldest = ev.time;
+      continue;
     }
+    if (out.length >= limit) break;
+    out.push({ ev, card, count: 1, oldest: ev.time });
   }
   return out;
 }
