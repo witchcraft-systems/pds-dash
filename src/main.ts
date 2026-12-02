@@ -1,9 +1,12 @@
 import { mount } from "svelte";
 import "./app.css";
-import App from "./App.svelte";
+import { Config } from "../config";
 
-const app = mount(App, {
-  target: document.getElementById("app")!,
-});
+// THEME "wcs" is a layout of its own (the Witchcraft Systems design system), not only a stylesheet.
+// it is imported only when chosen, so its stylesheets never reach the other themes.
+const target = document.getElementById("app")!;
+const app = Config.THEME === "wcs"
+  ? import("./wcs/WcsApp.svelte").then((m) => mount(m.default, { target }))
+  : import("./App.svelte").then((m) => mount(m.default, { target }));
 
 export default app;

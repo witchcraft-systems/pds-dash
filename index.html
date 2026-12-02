@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ATProto PDS</title>
+    <script>
+      // the wcs layout's palette (I or F), set before the first paint; other themes ignore it
+      try { document.documentElement.setAttribute("data-wcs-theme", localStorage.getItem("wcs-theme") === "f" ? "f" : "i"); } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app"></div>
