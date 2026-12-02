@@ -10,7 +10,7 @@
 }
 .rail-top { padding: 42px 40px 26px; }
 .rail-eyebrow { font-size: 12.5px; font-weight: 700; color: var(--wcs-ink); opacity: 0.7; }
-.rail h1 { margin: 4px 0 26px; font-size: 58px; line-height: 0.94; font-weight: 600; user-select: none; cursor: default; }
+.rail h1 { margin: 0 0 26px; font-size: 58px; line-height: 0.94; font-weight: 600; user-select: none; cursor: default; }
 .rail-kpis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .kpi {
   display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-height: 96px;
@@ -40,8 +40,7 @@
 .acct-name.pending { opacity: 0.4; }
 .acct-handle { font-size: 12px; opacity: 0.66; }
 .rail-foot { padding: 14px 40px 22px; border-top: 1px solid var(--wcs-paper-border); font-size: 11.5px; line-height: 1.6; }
-.rail-foot a { color: var(--wcs-ink); font-weight: 700; }
-.rail-foot br + br { display: none; }
+.rail-foot a { color: var(--wcs-ink); font-weight: 700; white-space: nowrap; }
 
 /* letter avatars on an accent swatch (dark ink on every accent) */
 .letter {
@@ -139,4 +138,43 @@
   .feed { padding: 18px 12px 72px; gap: 14px; }
   .post { padding: 18px 16px 20px; }
   .feed-astrolabe { width: 420px; height: 420px; right: -220px; top: 360px; opacity: 0.25; }
+}
+
+/* ---------------------------------------------------------------- activity cards in the feed (WcsEvent) */
+.evt {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; padding: 14px 18px 16px;
+  background: var(--wcs-void-2); border: 1px solid var(--wcs-border); border-left: 4px solid var(--tone);
+}
+.evt[data-tone="pri"] { --tone: var(--wcs-pri); }
+.evt[data-tone="sec"] { --tone: var(--wcs-sec); }
+.evt[data-tone="pip"] { --tone: var(--wcs-pip); }
+.evt[data-tone="ter"] { --tone: var(--wcs-ter); }
+.evt.small { padding: 9px 18px; align-items: center; background: var(--wcs-void); }
+.evt-av-link { display: block; text-decoration: none; }
+.evt-av { width: 34px; height: 34px; object-fit: cover; background: var(--wcs-void-3); }
+.evt-av.letter { font-size: 20px; }
+.evt.small .evt-av { width: 26px; height: 26px; font-size: 15px; }
+.evt.small { grid-template-columns: 26px minmax(0, 1fr); }
+.evt-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.evt-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.evt-who { font-size: 13.5px; font-weight: 700; color: var(--wcs-text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex: none; }
+.evt-who:hover { color: var(--wcs-pri); }
+.evt-verb { font-size: 13px; color: var(--wcs-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.evt-app { color: var(--tone); font-weight: 700; }
+.evt-when { font-size: 12px; font-weight: 700; color: var(--wcs-pip); text-decoration: none; white-space: nowrap; flex: none; }
+.evt-when:hover { text-decoration: underline; }
+.evt-main { display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--wcs-text); min-width: 0; }
+.evt-media { width: 84px; height: 84px; object-fit: cover; flex: none; background: var(--wcs-void-3); border: 1px solid var(--wcs-border); }
+.evt-color { width: 44px; height: 44px; flex: none; border: 1px solid var(--wcs-border); }
+.evt-emoji { font-size: 34px; line-height: 1; flex: none; }
+.evt-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.evt-title { font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+.evt-text { font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.evt-title + .evt-text { color: var(--wcs-muted); -webkit-line-clamp: 2; }
+.evt-quote { font-size: 13px; color: var(--wcs-muted); border-left: 2px solid var(--tone); padding-left: 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.evt-main:hover .evt-title { color: var(--tone); }
+@media (max-width: 860px) {
+  .evt { padding: 12px 14px 14px; gap: 12px; }
+  .evt-media { width: 64px; height: 64px; }
+  .evt-who { max-width: 45%; }
 }

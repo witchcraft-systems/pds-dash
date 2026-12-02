@@ -3,6 +3,9 @@
   import "./wcs.css";
   import WcsPost from "./WcsPost.svelte";
   import WcsAccount from "./WcsAccount.svelte";
+  import WcsEvent from "./WcsEvent.svelte";
+  import { loadRecent } from "./activity/events";
+  import { cardsFor, isKnown } from "./activity/cards";
   import InfiniteLoading from "svelte-infinite-loading";
   import { followLive, getNextPosts, Post } from "../lib/pdsfetch";
   import { type Account, loadAccounts } from "../lib/accounts.svelte";
@@ -36,6 +39,43 @@
       (a, b) => b.timestamp - a.timestamp || (a.key < b.key ? -1 : 1),
     );
   };
+
+  // activity that is not a post (plays, repos, chats, …: activity/cards), mixed into the feed by time.
+  // the last day, from repo diffs of the most recently active accounts; then live from the event stream.
+  const keepEvent = (c: string) => isKnown(c) && c !== "app.bsky.feed.post";
+  let events: any[] = $state([]);
+  const addEvents = (incoming: any[]) => {
+    const seen = new Set(events.map((e) => e.did + "/" + e.collection + "/" + e.rkey));
+    const fresh = incoming.filter((e) => !seen.has(e.did + "/" + e.collection + "/" + e.rkey));
+    if (fresh.length) events = [...events, ...fresh].sort((a, b) => b.time - a.time);
+  };
+  loadRecent(Config.PDS_URL, { hours: 24, accounts: 16, keep: keepEvent, onProgress: (list: any[]) => addEvents(list) })
+    .then(addEvents, (error: unknown) => console.warn("activity:", error));
+  async function liveRecord(did: string, collection: string, rkey: string) {
+    if (!keepEvent(collection)) return;
+    try {
+      const u = new URL(Config.PDS_URL + "/xrpc/com.atproto.repo.getRecord");
+      u.search = new URLSearchParams({ repo: did, collection, rkey }).toString();
+      const res = await fetch(u);
+      if (!res.ok) return;
+      const { value, cid } = await res.json();
+      const { eventTime } = await import("./activity/events");
+      addEvents([{ did, collection, rkey, cid, record: value, time: eventTime(value, rkey) }]);
+    } catch (error) {
+      console.warn("live activity:", error);
+    }
+  }
+
+  // the feed: posts, and activity cards no older than the oldest post loaded (so scrolling stays in order)
+  const ctx = { pds: Config.PDS_URL, frontend: Config.FRONTEND_URL };
+  const items = $derived.by(() => {
+    const floor = posts.length ? posts[posts.length - 1].timestamp : -Infinity;
+    const cards = cardsFor(events.filter((e) => e.time >= floor), ctx, Infinity, posts.length).map((c: any) => ({
+      kind: "event" as const, key: "e:" + c.ev.did + "/" + c.ev.collection + "/" + c.ev.rkey, time: c.ev.time, c,
+    }));
+    const ps = posts.map((p) => ({ kind: "post" as const, key: "p:" + p.key, time: p.timestamp, p }));
+    return [...ps, ...cards].sort((a, b) => b.time - a.time);
+  });
 
   // palette I (default) or F, kept in localStorage like on every other surface
   let theme = $state(document.documentElement.getAttribute("data-wcs-theme") === "f" ? "f" : "i");
@@ -71,7 +111,9 @@
       accountRemoved: (did) => {
         accounts = accounts.filter((account) => account.did !== did);
         posts = posts.filter((post) => post.authorDid !== did);
+        events = events.filter((e) => e.did !== did);
       },
+      recordCreated: (did, collection, rkey) => void liveRecord(did, collection, rkey),
     });
   });
 
@@ -107,7 +149,6 @@
 <div class="wcs-page dash">
   <section class="rail" aria-labelledby="dir-title">
     <div class="rail-top">
-      <div class="rail-eyebrow">{host}</div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <h1 id="dir-title" class="wcs-serif" onclick={charm}>Directory</h1>
 
@@ -126,7 +167,6 @@
 
     <div class="rail-list-head">
       <span class="wcs-micro">Everyone here</span>
-      <span class="rail-list-n">{accountsLoaded ? accounts.length : ""}</span>
     </div>
     <div class="rail-list" role="list">
       {#if accountsError}
@@ -159,8 +199,12 @@
     </header>
 
     <div class="feed">
-      {#each posts as post (post.key)}
-        <WcsPost {post} />
+      {#each items as item (item.key)}
+        {#if item.kind === "post"}
+          <WcsPost post={item.p} />
+        {:else}
+          <WcsEvent ev={item.c.ev} card={item.c.card} count={item.c.count} />
+        {/if}
       {/each}
       <InfiniteLoading on:infinite={onInfinite} distance={3000}>
         <div slot="spinner" class="feed-msg">Gathering older posts…</div>

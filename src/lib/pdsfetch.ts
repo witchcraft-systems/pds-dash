@@ -185,6 +185,8 @@ interface LiveHandlers {
   accountAdded(account: Account): void;
   /** an account was deactivated, deleted or taken down */
   accountRemoved(did: string): void;
+  /** any other record was created (optional; layouts that show more than posts use it) */
+  recordCreated?(did: string, collection: string, rkey: string): void;
 }
 
 /** Follows what happens on the PDS from now on. Returns a function that stops it. */
@@ -209,6 +211,8 @@ const followLive = (handlers: LiveHandlers): () => void =>
         } else {
           void livePost(event.did, op.rkey, handlers);
         }
+      } else if (op.action === "create") {
+        handlers.recordCreated?.(event.did, op.collection, op.rkey);
       }
     }
   });
