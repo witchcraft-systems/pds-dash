@@ -150,8 +150,7 @@
 
     <header class="feed-head">
       <div class="feed-title">
-        <h2 class="wcs-serif">Recent</h2>
-        <span class="feed-sub">newest first · new posts appear as they are made</span>
+        <h2 class="wcs-serif">Recent Posts</h2>
       </div>
       <div class="wcs-theme-switch" role="group" aria-label="Palette">
         <button type="button" data-theme-pick="i" aria-pressed={theme === "i"} onclick={() => setTheme("i")} title="Palette I: verdigris and Astra Purple">I</button>

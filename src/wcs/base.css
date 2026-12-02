@@ -209,21 +209,31 @@ html[data-wcs-theme="f"] {
 
 /* ---------------------------------------------------------------- base */
 *, *::before, *::after { box-sizing: border-box; border-radius: 0 !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; background-color: var(--wcs-void); }
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--wcs-void);
-  background-image:
-    radial-gradient(circle at 1px 1px, var(--wcs-grid-dot) 1.2px, transparent 0),
-    linear-gradient(to right, var(--wcs-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--wcs-grid-line) 1px, transparent 1px);
-  background-size: 48px 48px, 96px 96px, 96px 96px;
+  background: transparent;
   color: var(--wcs-text);
   font-family: var(--wcs-mono);
   font-size: 14px;
   line-height: 1.5;
 }
+
+/* the fiducial grid stays put while the page scrolls (a fixed layer behind everything) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--wcs-grid-dot) 1.2px, transparent 0),
+    linear-gradient(to right, var(--wcs-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--wcs-grid-line) 1px, transparent 1px);
+  background-size: 48px 48px, 96px 96px, 96px 96px;
+}
+
 a { color: inherit; }
 img { max-width: 100%; display: block; }
 :focus-visible { outline: 2px solid var(--wcs-pip); outline-offset: 2px; }
