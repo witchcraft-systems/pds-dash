@@ -78,6 +78,17 @@ you can switch themes by changing the `theme` property in `config.ts`.
 
 the favicon is located at [`public/favicon.ico`](public/favicon.ico)
 
+## customizing beyond a theme
+
+a deployment can bring more than a stylesheet without touching this repository. these paths are ignored by git
+here and picked up at build time when they exist:
+
+- `src/custom/App.svelte`: a layout of its own, mounted instead of the default app (it can import from `src/lib`)
+- `custom/head.html`: extra `<head>` lines; a `<title>` in it replaces the default title
+- `themes/<name>/` and `public/…`: extra themes and static files (a favicon, a link-preview image…)
+
+we keep ours in a separate repository and lay it over the checkout before building (see the deploy workflow).
+
 ## license
 
 MIT

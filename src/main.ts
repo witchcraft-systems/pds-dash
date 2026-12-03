@@ -1,12 +1,11 @@
 import { mount } from "svelte";
 import "./app.css";
-import { Config } from "../config";
 
-// THEME "wcs" is a layout of its own (the Witchcraft Systems design system), not only a stylesheet.
-// it is imported only when chosen, so its stylesheets never reach the other themes.
+// a deployment can bring a layout of its own: src/custom/App.svelte (for example copied in from an overrides
+// repository at build time, see README) is mounted instead of the default app. without it this is plain pds-dash.
+const custom = import.meta.glob("./custom/App.svelte");
+const load = custom["./custom/App.svelte"] ?? (() => import("./App.svelte"));
 const target = document.getElementById("app")!;
-const app = Config.THEME === "wcs"
-  ? import("./wcs/WcsApp.svelte").then((m) => mount(m.default, { target }))
-  : import("./App.svelte").then((m) => mount(m.default, { target }));
+const app = load().then((m) => mount((m as { default: never }).default, { target }));
 
 export default app;

@@ -153,3 +153,6 @@ dist
 
 # Config files
 config.ts
+# a deployment's own layout and head, copied in at build time (see README)
+src/custom/
+custom/

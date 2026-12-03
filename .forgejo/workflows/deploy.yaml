@@ -1,6 +1,8 @@
 name: Deploy
 
-# every push to main: build with the household's config (pds-dash-overrides) and copy the result to the web
+# every push to main (and every push to pds-dash-overrides, which dispatches this): build with the household's
+# overrides (config.ts, its own layout in src/custom, head lines, themes, public files) laid over this checkout,
+# and copy the result to the web
 # server. plain shell steps on the household's own runner (label nixos): the docker-based runner could no
 # longer copy `uses:` actions into its job container (2026-12: "path escapes from parent").
 
@@ -9,6 +11,7 @@ on:
     branches:
       - main
       - astra/ci
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -16,7 +19,7 @@ jobs:
     runs-on: nixos
 
     steps:
-      - name: Checkout (this repo and the config overrides)
+      - name: Checkout (this repo, with the household's overrides laid over it)
         env:
           TOKEN: ${{ github.token }}
           OVERRIDES_TOKEN: ${{ secrets.OVERRIDES_TOKEN }}
@@ -26,7 +29,8 @@ jobs:
           git fetch -q "$(printf "$base" "$TOKEN")/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
           git clone -q --depth 1 "$(printf "$base" "$OVERRIDES_TOKEN")/scientific-witchery/pds-dash-overrides.git" overrides
-          cp overrides/config.ts ./config.ts
+          (cd overrides && tar --exclude=./.git --exclude=./.forgejo --exclude=./README.md -cf - .) | tar -xf -
+          rm -rf overrides
 
       - name: Test and build
         run: nix shell nixpkgs#deno -c sh -c 'deno install && deno task test && deno task build'
