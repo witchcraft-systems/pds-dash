@@ -9,7 +9,7 @@
   import { cardsFor, isKnown } from "./activity/cards";
   import InfiniteLoading from "svelte-infinite-loading";
   import { followLive, Post } from "../lib/pdsfetch";
-  import { type Account, accountFor, loadAccounts } from "../lib/accounts.svelte";
+  import { type Account, accountFor, ensureHandle, ensureProfile, loadAccounts } from "../lib/accounts.svelte";
   import { Config } from "../../config";
   import { hostOf } from "./util";
   import { onMount } from "svelte";
@@ -50,7 +50,12 @@
     const k = keyOf(e);
     let p = posts.get(k);
     if (!p) {
-      p = new Post({ uri: `at://${e.did}/${e.collection}/${e.rkey}`, cid: e.cid, value: e.record }, accountFor(e.did));
+      // a post card shows its author's name and picture: ask for them (only once per account), as the plain feed
+      // does; otherwise an author whose row in the directory was never scrolled near stays "…" forever
+      const author = accountFor(e.did);
+      void ensureProfile(author);
+      void ensureHandle(author);
+      p = new Post({ uri: `at://${e.did}/${e.collection}/${e.rkey}`, cid: e.cid, value: e.record }, author);
       posts.set(k, p);
     }
     return p;
