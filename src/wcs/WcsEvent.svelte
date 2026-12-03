@@ -18,8 +18,6 @@
   const when = $derived(
     moment(ev.time).isBefore(moment().subtract(1, "month")) ? moment(ev.time).format("MMM D, YYYY") : moment(ev.time).fromNow(),
   );
-  const media = $derived(card.image || card.cover);
-  let mediaOk = $state(true);
   // a card that only points at its subject (a starred repository) gets the subject's name once it is read
   let extra = $state<Details>({});
   $effect(() => {
@@ -28,6 +26,8 @@
   const title = $derived(card.title || extra.title);
   const text = $derived(card.text || extra.text);
   const href = $derived(extra.href || card.href);
+  const media = $derived(card.image || card.cover || extra.image);
+  let mediaOk = $state(true);
 </script>
 
 <article class="evt" class:small={card.small} data-tone={card.tone}>
@@ -48,7 +48,7 @@
     {#if !card.small}
       <a class="evt-main" href={href} target="_blank" rel="noopener">
         {#if media && mediaOk}
-          <img class="evt-media" class:cover={!!card.cover} src={media} alt={card.imageAlt || ""} loading="lazy" decoding="async" onerror={() => (mediaOk = false)} />
+          <img class="evt-media" class:cover={!!card.cover} src={media} alt={card.imageAlt || extra.imageAlt || ""} loading="lazy" decoding="async" onerror={() => (mediaOk = false)} />
         {:else if card.color}
           <span class="evt-color" style="background: {card.color}"></span>
         {:else if card.swatch}

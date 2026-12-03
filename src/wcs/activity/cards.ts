@@ -22,9 +22,9 @@ const KINDS = {
     const reply = !!r.reply;
     return { app: "Bluesky", tone: "pri", verb: reply ? "replied" : r.embed?.record || r.embed?.media ? "quoted a post" : "posted", text: str(r.text, 300), image: imgs[0]?.image ? blobUrl(c.pds, ev.did, imgs[0].image) : null, imageAlt: str(imgs[0]?.alt, 200), href: `${c.frontend}/profile/${ev.did}/post/${ev.rkey}` };
   },
-  "app.bsky.feed.repost": (r, ev, c) => { const p = atParts(r.subject?.uri); return { app: "Bluesky", tone: "pri", verb: "reposted a post", small: true, href: p ? `${c.frontend}/profile/${p.repo}/post/${p.rkey}` : viewer(ev) }; },
+  "app.bsky.feed.repost": (r, ev, c) => { const p = atParts(r.subject?.uri); return { app: "Bluesky", tone: "pri", verb: "reposted a post", href: p ? `${c.frontend}/profile/${p.repo}/post/${p.rkey}` : viewer(ev), lookup: p ? { kind: "post", subject: r.subject.uri } : undefined }; },
   "app.bsky.feed.like": (r, ev, c) => { const p = atParts(r.subject?.uri); return p?.collection === "app.bsky.feed.post" ? { app: "Bluesky", tone: "pri", verb: "liked a post", small: true, href: `${c.frontend}/profile/${p.repo}/post/${p.rkey}` } : null; },
-  "app.bsky.graph.follow": (r, ev, c) => ({ app: "Bluesky", tone: "pri", verb: "followed someone", small: true, href: `${c.frontend}/profile/${r.subject}` }),
+  "app.bsky.graph.follow": (r, ev, c) => ({ app: "Bluesky", tone: "pri", verb: "followed someone", href: `${c.frontend}/profile/${r.subject}`, lookup: { kind: "profile", subject: r.subject } }),
   "app.bsky.actor.status": (r, ev, c) => ({ app: "Bluesky", tone: "ter", verb: "went live", title: first(r.embed?.external?.title), text: str(r.embed?.external?.description, 140), href: first(r.embed?.external?.uri) || `${c.frontend}/profile/${ev.did}` }),
   "app.bsky.feed.generator": (r, ev, c) => ({ app: "Bluesky", tone: "pri", verb: "made a feed", title: str(r.displayName, 80), text: str(r.description, 160), href: `${c.frontend}/profile/${ev.did}/feed/${ev.rkey}` }),
   "app.bsky.graph.list": (r, ev, c) => (r.purpose === "app.bsky.graph.defs#curatelist" ? { app: "Bluesky", tone: "pri", verb: "made a list", title: str(r.name, 80), text: str(r.description, 160), href: `${c.frontend}/profile/${ev.did}/lists/${ev.rkey}` } : null),
@@ -72,7 +72,7 @@ const KINDS = {
   "pet.nkp.guestbook.sign": (r, ev) => ({ app: "nkp.pet", tone: "ter", verb: "signed a guestbook", text: str(r.message, 200), href: viewer(ev) }),
 
   "community.lexicon.calendar.event": (r, ev) => ({ app: "Events", tone: "ter", verb: "made an event", title: str(r.name, 120), text: str(r.description, 140), href: viewer(ev) }),
-  "community.lexicon.calendar.rsvp": (r, ev) => { const s = String(r.status || "").split("#")[1]; return { app: "Events", tone: "ter", verb: s === "notgoing" ? "can't make an event" : s === "interested" ? "is interested in an event" : "is going to an event", small: true, href: viewer(ev) }; },
+  "community.lexicon.calendar.rsvp": (r, ev) => { const s = String(r.status || "").split("#")[1]; return { app: "Events", tone: "ter", verb: s === "notgoing" ? "can't make an event" : s === "interested" ? "is interested in an event" : "is going to an event", href: viewer(ev), lookup: r.subject?.uri ? { kind: "calendar-event", subject: r.subject.uri } : undefined }; },
 
   "buzz.bookhive.book": (r, ev, c) => { const s = String(r.status || "").split("#")[1]; return { app: "Bookhive", tone: "sec", verb: s === "finished" ? "finished reading" : s === "reading" ? "is reading" : s === "wantToRead" ? "wants to read" : "shelved", title: str(r.title, 120), text: str(r.authors, 100), cover: r.cover ? blobUrl(c.pds, ev.did, r.cover) : null, href: viewer(ev) }; },
   "social.popfeed.feed.review": (r, ev) => ({ app: "Popfeed", tone: "sec", verb: "reviewed", title: str(r.title, 120) + (Number.isFinite(r.rating) ? `  ·  ${r.rating}/10` : ""), text: str(r.text, 160), cover: first(r.posterUrl) || null, href: viewer(ev) }),
@@ -82,21 +82,21 @@ const KINDS = {
   "stream.thought.blip": (r, ev) => ({ app: "Thought", tone: "sec", verb: "thought", text: str(r.content, 200), href: viewer(ev) }),
   "social.kibun.status": (r, ev) => ({ app: "kibun", tone: "ter", verb: "is feeling", swatch: str(r.emoji, 8), text: str(r.text, 160), href: viewer(ev) }),
   "im.flushing.right.now": (r, ev) => ({ app: "flushing.im", tone: "ter", verb: "is flushing", swatch: str(r.emoji, 8), text: str(r.text, 160), href: viewer(ev) }),
-  "xyz.statusphere.status": (r, ev) => ({ app: "Statusphere", tone: "ter", verb: "set a status", swatch: str(r.status, 8), small: true, href: viewer(ev) }),
-  "blue.moji.feed.reaction": (r, ev) => ({ app: "Bluemoji", tone: "ter", verb: `reacted ${str(r.emoji?.name, 40)}`.trim(), small: true, href: viewer(ev) }),
+  "xyz.statusphere.status": (r, ev) => ({ app: "Statusphere", tone: "ter", verb: "set a status", swatch: str(r.status, 8), href: viewer(ev) }),
+  "blue.moji.feed.reaction": (r, ev) => ({ app: "Bluemoji", tone: "ter", verb: `reacted ${str(r.emoji?.name, 40)}`.trim(), href: viewer(ev), lookup: typeof r.subject === "string" ? { kind: "post", subject: r.subject } : undefined }),
   "social.psky.feed.post": (r, ev) => ({ app: "Picosky", tone: "pip", verb: "said", text: str(r.text, 200), href: viewer(ev) }),
   "social.psky.chat.message": (r, ev) => ({ app: "Picosky", tone: "pip", verb: "said", text: str(r.content, 200), href: viewer(ev) }),
   "net.anisota.feed.post": (r, ev) => ({ app: "Anisota", tone: "pip", verb: "posted", text: str(r.text, 200), href: viewer(ev) }),
   "systems.witchcraft.kira.fortune": (r, ev) => ({ app: "Witchcraft Systems", tone: "sec", verb: "drew a fortune", text: str(r.text, 200), href: viewer(ev) }),
 
   "blue.place.pixel": (r, ev) => ({ app: "place", tone: "pip", verb: "placed a pixel", color: pixelColors[r.color] || null, text: str(r.note, 120), small: !r.note, href: viewer(ev) }),
-  "at.skyplace.pixel": (r, ev) => ({ app: "skyplace", tone: "pip", verb: "placed a pixel", color: /^#[0-9a-f]{6}$/i.test(r.color || "") ? r.color : null, small: true, href: viewer(ev) }),
+  "at.skyplace.pixel": (r, ev) => ({ app: "skyplace", tone: "pip", verb: "placed a pixel", color: /^#[0-9a-f]{6}$/i.test(r.color || "") ? r.color : null, href: viewer(ev) }),
   "space.dailygame.score": (r, ev) => ({ app: "dailygame", tone: "pip", verb: r.completed ? "solved today's puzzle" : "played today's puzzle", title: str(r.game, 60), text: r.attempts ? `${r.attempts} tries` : "", href: viewer(ev) }),
   "farm.smol.games.skyrdle.score": (r, ev) => ({ app: "Skyrdle", tone: "pip", verb: r.isWin ? "solved a Skyrdle" : "played a Skyrdle", text: r.score ? `${r.score}/6` : "", small: true, href: viewer(ev) }),
   "blue.2048.game": (r, ev) => ({ app: "2048", tone: "pip", verb: "played 2048", text: Number.isFinite(r.currentScore) ? `score ${r.currentScore}` : "", small: true, href: viewer(ev) }),
   "place.wisp.fs": (r, ev) => ({ app: "wisp.place", tone: "pip", verb: "published a site", title: str(r.site, 80), href: viewer(ev) }),
-  "tech.tokimeki.poll.vote": (r, ev) => ({ app: "Tokimeki", tone: "pip", verb: "voted in a poll", small: true, href: viewer(ev) }),
-  "xyz.atpoke.graph.poke": (r, ev) => ({ app: "atpoke", tone: "ter", verb: "poked someone", small: true, href: viewer(ev) }),
+  "tech.tokimeki.poll.vote": (r, ev) => ({ app: "Tokimeki", tone: "pip", verb: "voted in a poll", href: viewer(ev), lookup: r.poll?.uri ? { kind: "poll", subject: { uri: r.poll.uri, option: r.optionIndex } } : undefined }),
+  "xyz.atpoke.graph.poke": (r, ev) => ({ app: "atpoke", tone: "ter", verb: "poked someone", href: viewer(ev), lookup: { kind: "profile", subject: r.subject } }),
 };
 KINDS["fm.teal.alpha.feed.play"] = KINDS["fm.teal.feed.play"];
 
@@ -124,7 +124,7 @@ export function describe(ev, ctx) {
     const app = APP_PROFILE.find(([prefix]) => ev.collection.startsWith(prefix));
     if (app && (card.href === viewer(ev) || ev.collection.startsWith("fm.teal."))) card.href = app[1] + ev.did;
     // a card with nothing to say beyond its verb is shown small
-    if (!card.title && !card.text && !card.image && !card.cover && !card.quote && !card.lookup) card.small = true;
+    if (!card.title && !card.text && !card.image && !card.cover && !card.quote && !card.lookup && !card.swatch && !card.color) card.small = true;
     return card;
   } catch (e) {
     return null;
