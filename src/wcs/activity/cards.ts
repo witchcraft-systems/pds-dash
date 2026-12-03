@@ -36,13 +36,13 @@ const KINDS = {
   "fm.atradio.favorite": (r, ev) => ({ app: "atradio", tone: "sec", verb: "saved a station", title: str(r.station?.name, 80), text: str(r.station?.genre, 80), href: first(r.station?.homepage) || viewer(ev) }),
 
   "sh.tangled.repo": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "made a repository", title: first(r.name, r.description && ev.rkey), text: str(r.description, 160), href: viewer(ev) }),
-  "sh.tangled.feed.star": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "starred a repository", small: true, href: viewer(ev) }),
+  "sh.tangled.feed.star": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "starred a repository", href: viewer(ev), lookup: { kind: "tangled-repo", subject: r.subject } }),
   "sh.tangled.repo.issue": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "opened an issue", title: str(r.title, 120), text: str(r.body, 160), href: viewer(ev) }),
   "sh.tangled.repo.pull": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "opened a pull request", title: str(r.title, 120), text: str(r.body, 160), href: viewer(ev) }),
   "sh.tangled.repo.issue.comment": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "commented on an issue", text: str(r.body, 200), href: viewer(ev) }),
   "sh.tangled.feed.comment": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "commented", text: first(str(r.body?.text, 200), str(r.body, 200)), href: viewer(ev) }),
   "sh.tangled.string": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "shared a string", title: first(r.filename, r.name), text: str(r.description, 140), href: viewer(ev) }),
-  "org.tangled.feed.star": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "starred a repository", small: true, href: viewer(ev) }),
+  "org.tangled.feed.star": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "starred a repository", href: viewer(ev), lookup: { kind: "tangled-repo", subject: r.subject } }),
   "org.tangled.snippet.string": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "shared a snippet", title: str(r.snippet?.name, 80), text: str(r.description, 140), href: viewer(ev) }),
   "org.tangled.feed.comment": (r, ev) => ({ app: "Tangled", tone: "pip", verb: "commented", text: str(r.body?.text, 200), href: viewer(ev) }),
 
@@ -124,7 +124,7 @@ export function describe(ev, ctx) {
     const app = APP_PROFILE.find(([prefix]) => ev.collection.startsWith(prefix));
     if (app && (card.href === viewer(ev) || ev.collection.startsWith("fm.teal."))) card.href = app[1] + ev.did;
     // a card with nothing to say beyond its verb is shown small
-    if (!card.title && !card.text && !card.image && !card.cover && !card.quote) card.small = true;
+    if (!card.title && !card.text && !card.image && !card.cover && !card.quote && !card.lookup) card.small = true;
     return card;
   } catch (e) {
     return null;
