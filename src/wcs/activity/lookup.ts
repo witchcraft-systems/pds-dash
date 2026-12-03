@@ -21,11 +21,13 @@ async function getRecord(did: string, collection: string, rkey: string): Promise
   return (await r.json()).value;
 }
 
-// a star's subject: { did } (a repository with its own DID, the current form) or "at://owner/sh.tangled.repo/rkey"
+// a star's subject: { identity } (org.tangled.feed.star) or { did } (sh.tangled.feed.star): a repository with
+// its own DID; or the older "at://owner/sh.tangled.repo/rkey"
 async function tangledRepo(subject: any): Promise<Details> {
-  if (subject && typeof subject === "object" && typeof subject.did === "string") {
-    const m = await getRecord(subject.did, "org.tangled.repo.manifest", "self");
-    return { title: m?.declaration?.name, text: m?.description, href: `https://tangled.org/${subject.did}` };
+  const repoDid = subject && typeof subject === "object" ? subject.identity ?? subject.did : undefined;
+  if (typeof repoDid === "string") {
+    const m = await getRecord(repoDid, "org.tangled.repo.manifest", "self");
+    return { title: m?.declaration?.name, text: m?.description, href: `https://tangled.org/${repoDid}` };
   }
   const p = /^at:\/\/([^/]+)\/([^/]+)\/([^/?#]+)$/.exec(String(subject || ""));
   if (!p) throw new Error("unknown subject");
