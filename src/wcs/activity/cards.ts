@@ -104,12 +104,25 @@ export const KNOWN = new Set(Object.keys(KINDS));
 export const isKnown = (collection) => KINDS.hasOwnProperty(collection);
 
 /** ctx: { pds, frontend } */
+// apps with a profile page of their own (checked by fetching each with a did, 2026-12-03): their cards link
+// there instead of to the raw record. teal.fm always (the listen's own link is the scrobbler's, e.g. last.fm).
+const APP_PROFILE = [
+  ["fm.teal.", "https://teal.fm/profile/"],
+  ["sh.tangled.", "https://tangled.org/"],
+  ["org.tangled.", "https://tangled.org/"],
+  ["buzz.bookhive.", "https://bookhive.buzz/profile/"],
+  ["social.grain.", "https://grain.social/profile/"],
+  ["at.margin.", "https://margin.at/profile/"],
+];
+
 export function describe(ev, ctx) {
   const fn = KINDS[ev.collection];
   if (!fn || !ev.record || typeof ev.record !== "object") return null;
   try {
     const card = fn(ev.record, ev, ctx);
     if (!card) return null;
+    const app = APP_PROFILE.find(([prefix]) => ev.collection.startsWith(prefix));
+    if (app && (card.href === viewer(ev) || ev.collection.startsWith("fm.teal."))) card.href = app[1] + ev.did;
     // a card with nothing to say beyond its verb is shown small
     if (!card.title && !card.text && !card.image && !card.cover && !card.quote) card.small = true;
     return card;
